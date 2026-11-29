@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('booking_backend', '0002_rename_user_login_booking_userlogin'),
+        ('booking_backend', '0001_initial'),
     ]
 
     operations = [

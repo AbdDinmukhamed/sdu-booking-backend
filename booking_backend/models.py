@@ -1,5 +1,13 @@
 from django.db import models
 
+class Session(model.Model):
+    token = models.CharField(max_length = 64, unique = True)
+    login = models.CharField(max_length = 64)
+    role = models.CharField(max_length = 16)
+    createdAt = models.DateTimeField(auto_now_add = True)
+    
+    def isStaff(self):
+        return self.role == "staff"
 
 class Room(models.Model):
     name = models.CharField(max_length = 16)
