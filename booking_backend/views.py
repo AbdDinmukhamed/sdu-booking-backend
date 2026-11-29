@@ -1,8 +1,9 @@
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from .models import Booking, Room, Slot, Login
+from .models import Booking, Room, Slot
 from .sdu_api import *
+
 
 #results: integer returning status of SDU response
 #0: login and password is found, role is correct
@@ -15,9 +16,14 @@ def login(request):
         password = request.POST.get("password")
         role = request.POST.get("role")
         result = TEST_API().RequestPassword((username,password,role)) #this abominocity must be fixed later, TODO: remove magic numbers and mayyyybe use ENUMs here
-        response = Login.objects.create(result = result[0], login = username, role = role, name = result[1])
-        return JsonResponse(response.toJSON())
-    return JsonResponse({"error": "incorrect method, login awaits POST request"}, status = 404)
+        response = {
+                    "result": result[0],
+                    "login": username,
+                    "role": role,
+                    "name": result[1],
+                }
+        return JsonResponse(response)
+    return JsonResponse({"error": "incorrect method, login awaits POST request"}, status = 405)
 
 def rooms(request):
     bookableRooms = Room.objects.filter(bookable = True)
