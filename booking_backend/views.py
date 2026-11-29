@@ -1,9 +1,33 @@
-from django.http import JsonResponse
+import json
+
+from django.http import JsonResponse, QueryDict
 from django.views.decorators.csrf import csrf_exempt
 
-from .models import Booking, Room, Slot
+from .models import Booking, Room, Slot, Session
 from .sdu_api import *
 
+def error(errorMessage, statusCode):
+    return JsonResponse({"error": errorMessage}}, status = statusCode)
+
+def readBody(request):
+    if request.content_type == "application/json":
+        try:
+            body = request.body
+            if not body:
+                body = b"{}"
+            parsed = json.loads(body)
+        except ValueError:
+            return None
+        if not isinstance(data, dict):
+            return None
+        
+        return parsed
+    
+    if request.method == "POST":
+        return request.POST.dict()
+    
+    #for PATCH
+    return QueryDict(request.body, encoding = request.encoding).dict()
 
 #results: integer returning status of SDU response
 #0: login and password is found, role is correct
@@ -23,7 +47,8 @@ def login(request):
                     "name": result[1],
                 }
         return JsonResponse(response)
-    return JsonResponse({"error": "incorrect method, login awaits POST request"}, status = 405)
+        
+    return error("Incorrect method, login awaits POST request"}, 405)
 
 def rooms(request):
     bookableRooms = Room.objects.filter(bookable = True)
@@ -38,13 +63,13 @@ def roomDetail(request, room_id):
     room = Room.objects.filter(id = room_id, bookable = True).first()
     
     if room == None:
-        return JsonResponse({"error": "Room not found"}, status = 404)
+       return error("Room not found", 404)
     
     return JsonResponse(room.toJSON())
     
 def roomSlots(request, room_id):
     if Room.objects.filter(id = room_id, bookable = True).exists() != True:
-        return JsonResponse({"error": "Room not found"}, status = 404)
+        return error("Room not found", 404)
     
     slots = Slot.objects.filter(room_id = room_id)
     
