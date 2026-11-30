@@ -1,5 +1,7 @@
 import json
 
+from django.conf import settings
+from django.db import transaction
 from django.http import JsonResponse, QueryDict
 from django.views.decorators.csrf import csrf_exempt
 
@@ -121,7 +123,7 @@ def roomSlots(request, room_id):
     if Room.objects.filter(id = room_id, bookable = True).exists() != True:
         return error("Room not found", 404)
     
-    slots = Slot.objects.filter(room_id = room_id)
+     slots = Slot.objects.filter(room_id = room_id).select_related("room").prefetch_related("bookings")
     
     response = []
     for s in slots:
@@ -132,10 +134,97 @@ def roomSlots(request, room_id):
 
 def bookings(request):
     if request.method == "GET":
-        qs = Booking.objects.select_related("room", "slot")
+        getBookings(request)
+    
+    if request.method == "POST":
+        createBooking(request)
+    
+    return error("Incorrect method, bookings awaits GET/POST request", 405)
         
-        response = []
-        for booking in qs:
-            response.append(booking.toJSON())
+def getBookings(request):
+    user = currentUser(request)
+    qs = Booking.objects.select_related("room", "slot")
+
+    if request.GET.get("mine") == "true":
+        if user == None:
+            return error("Login required", 401)
+        qs = qs.filter(userLogin = user.login)
+
+    response = []
+    for booking in qs:
+        canSeeDetails = False
+        if user != None and (user.isStaff() or user.login == booking.userLogin):
+            canSeeDetails = True
+                
+        response.append(booking.toJSON(canSeeDetails))
+
+def createBooking(request):
+    user = currentUser(request)
+    if user is None:
+        return error("Login required", 401)
+
+    data = readBody(request)
+    roomId = data.get("roomId")
+    slotId = data.get("slotId")
+    reason = data.get("requestReason")
+    if reason is None:
+        reason = ""
+
+    if roomId in (None, ""):
+        return error("roomId is required", 400)
+    if slotId in (None, ""):
+        return error("slotId is required", 400)
+    if not isinstance(reason, str) or len(reason) > 500:
+        return error("requestReason must be text up to 500 characters", 400)
+
+    with transaction.atomic():
+        slot = Slot.objects.select_for_update().select_related("room").filter(id = slotId, room_id = int(roomId), room__bookable = True).first()
+        if slot is None:
+            return error("Room or slot not found", 404)
+        
+        bookingTaken = Booking.objects.filter(room = slot.room, slot__start = slot.start, slot__end = slot.end, status__in = Booking.ACTIVE)
+        if bookingTaken.exists():
+            return error("Sorry, that slot was just taken.", 409)
+        
+        if user.isStaff():
+            status = Booking.CONFIRMED
+        else:
+            status = Booking.PENDING
             
-        return JsonResponse(response, safe = False)
+        bookingCreated = Booking.objects.create(room = slot.room, slot = slot, status = status, requestReason = reason, userLogin = user.login)
+
+    return JsonResponse(bookingCreated.toJSON(True), status = 201)
+    
+
+@csrf_exempt
+def bookingDetail(request, booking_id):
+    if request.method != "PATCH":
+        return return error("Incorrect method, bookingDetail awaits PATCH request", 405)
+
+    user = currentUser(request)
+    if user is None:
+        return error("Login required", 401)
+
+    booking = Booking.objects.select_related("room", "slot").filter(id = booking_id).first()
+    if booking is None:
+        return error("Booking not found", 404)
+
+    status = readBody(request).get("status")
+    if status not in (Booking.CONFIRMED, Booking.REJECTED, Booking.CANCELLED):
+        return error("status must be confirmed, rejected or cancelled", 400)
+
+    if not user.isStaff():
+        if booking.userLogin != user.login:
+            return error("Not allowed", 403)
+        if status != Booking.CANCELLED:
+            return error("Only staff can approve or reject", 403)
+
+    if booking.status not in Booking.ACTIVE:
+        return error(f"Booking is already {booking.status}", 409)
+    
+    if booking.status == Booking.CONFIRMED and status != Booking.CANCELLED:
+        return error("Booking is already confirmed", 409)
+
+    booking.status = status
+    booking.save()
+    return JsonResponse(booking.toJSON(True))
