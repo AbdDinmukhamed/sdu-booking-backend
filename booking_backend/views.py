@@ -194,3 +194,37 @@ def createBooking(request):
         bookingCreated = Booking.objects.create(room = slot.room, slot = slot, status = status, requestReason = reason, userLogin = user.login)
 
     return JsonResponse(bookingCreated.toJSON(True), status = 201)
+    
+
+@csrf_exempt
+def bookingDetail(request, booking_id):
+    if request.method != "PATCH":
+        return return error("Incorrect method, bookingDetail awaits PATCH request", 405)
+
+    user = currentUser(request)
+    if user is None:
+        return error("Login required", 401)
+
+    booking = Booking.objects.select_related("room", "slot").filter(id = booking_id).first()
+    if booking is None:
+        return error("Booking not found", 404)
+
+    status = readBody(request).get("status")
+    if status not in (Booking.CONFIRMED, Booking.REJECTED, Booking.CANCELLED):
+        return error("status must be confirmed, rejected or cancelled", 400)
+
+    if not user.isStaff():
+        if booking.userLogin != user.login:
+            return error("Not allowed", 403)
+        if status != Booking.CANCELLED:
+            return error("Only staff can approve or reject", 403)
+
+    if booking.status not in Booking.ACTIVE:
+        return error(f"Booking is already {booking.status}", 409)
+    
+    if booking.status == Booking.CONFIRMED and status != Booking.CANCELLED:
+        return error("Booking is already confirmed", 409)
+
+    booking.status = status
+    booking.save()
+    return JsonResponse(booking.toJSON(True))
