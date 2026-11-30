@@ -32,6 +32,30 @@ def readBody(request):
     #for PATCH
     return QueryDict(request.body, encoding = request.encoding).dict()
 
+def decodeToken(token):
+    try:
+        claims = jwt.decode(token, settings.SECRET_KEY, algorithms = ["HS256"])
+    except jwt.InvalidTokenError:
+        return None
+    return claims
+
+def currentUser(request):
+    header = request.headers.get("Authorization")
+    if header == None:
+        return None
+
+    prefix = "Bearer "
+    if not header.startswith(prefix):
+        return None
+        
+    token = header[7:].strip()
+    claims = decodeToken(token)
+    if claims == None:
+        return None
+    
+    return Session.objects.filter(jti = claims.get("jti")).first()
+    
+    
 #results: integer returning status of SDU response
 #0: login and password is found, role is correct
 #1: login or password is not correct
@@ -63,6 +87,17 @@ def login(request):
         return JsonResponse(response)
         
     return error("Incorrect method, login awaits POST request", 405)
+
+@csrf_exempt
+def logout(request):
+    if request.method == "POST":
+        session = currentUser(request)
+        if session is not None:
+            session.delete()
+            return JsonResponse({"Result ": 1})
+        else:
+            return JsonResponse({"Result ": 0})
+    return error("Incorrect method, logout awaits POST request", 405)
 
 
 def rooms(request):
