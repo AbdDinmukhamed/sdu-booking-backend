@@ -10,6 +10,7 @@ from .sdu_api import *
 
 import jwt
 import time
+import uuid
 
 def error(errorMessage, statusCode):
     return JsonResponse({"error": errorMessage}, status = statusCode)
