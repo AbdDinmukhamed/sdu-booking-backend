@@ -132,10 +132,29 @@ def roomSlots(request, room_id):
 
 def bookings(request):
     if request.method == "GET":
-        qs = Booking.objects.select_related("room", "slot")
+        getBookings(request)
+    
+    if request.method == "POST":
+        createBooking(request)
+    
+    return error("Incorrect method, bookings awaits GET/POST request", 405)
         
-        response = []
-        for booking in qs:
-            response.append(booking.toJSON())
-            
-        return JsonResponse(response, safe = False)
+def getBookings(request):
+    user = currentUser(request)
+    qs = Booking.objects.select_related("room", "slot")
+
+    if request.GET.get("mine") == "true":
+        if user == None:
+            return error("Login required", 401)
+        qs = qs.filter(userLogin = user.login)
+
+    response = []
+    for booking in qs:
+        canSeeDetails = False
+        if user != None and (user.isStaff() or user.login == booking.userLogin):
+            canSeeDetails = True
+                
+        response.append(booking.toJSON(canSeeDetails))
+
+def createBooking(request):
+    pass #for now

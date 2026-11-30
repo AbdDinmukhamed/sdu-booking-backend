@@ -67,14 +67,22 @@ class Booking(models.Model):
     requestReason = models.CharField(max_length = 500, blank = True, default = "")
     userLogin = models.CharField(max_length = 64)
     
-    def toJSON(self):
+    def toJSON(self, detailed = False):
+        requestReason = None
+        userLogin = None
+        if detailed:
+            requestReason = self.requestReason
+            userLogin = self.userLogin
+        
         return {
             "id": self.id,
             "roomId": self.room.id,
             "roomName": self.room.name,
             "start": self.slot.start.strftime("%Y-%m-%dT%H:%M"),
             "end": self.slot.end.strftime("%Y-%m-%dT%H:%M"),
-            #"requestReason" : self.requestReason,
             "status": self.status,
+            "requestReason": requestReason,
+            "userLogin": userLogin
         }
+    
     
