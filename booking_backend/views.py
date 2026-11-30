@@ -6,8 +6,11 @@ from django.views.decorators.csrf import csrf_exempt
 from .models import Booking, Room, Slot, Session
 from .sdu_api import *
 
+import jwt
+import time
+
 def error(errorMessage, statusCode):
-    return JsonResponse({"error": errorMessage}}, status = statusCode)
+    return JsonResponse({"error": errorMessage}, status = statusCode)
 
 def readBody(request):
     if request.content_type == "application/json":
@@ -29,6 +32,30 @@ def readBody(request):
     #for PATCH
     return QueryDict(request.body, encoding = request.encoding).dict()
 
+def decodeToken(token):
+    try:
+        claims = jwt.decode(token, settings.SECRET_KEY, algorithms = ["HS256"])
+    except jwt.InvalidTokenError:
+        return None
+    return claims
+
+def currentUser(request):
+    header = request.headers.get("Authorization")
+    if header == None:
+        return None
+
+    prefix = "Bearer "
+    if not header.startswith(prefix):
+        return None
+        
+    token = header[7:].strip()
+    claims = decodeToken(token)
+    if claims == None:
+        return None
+    
+    return Session.objects.filter(jti = claims.get("jti")).first()
+    
+    
 #results: integer returning status of SDU response
 #0: login and password is found, role is correct
 #1: login or password is not correct
@@ -40,15 +67,38 @@ def login(request):
         password = request.POST.get("password")
         role = request.POST.get("role")
         result = TEST_API().RequestPassword((username,password,role)) #this abominocity must be fixed later, TODO: remove magic numbers and mayyyybe use ENUMs here
+        token = None
+        
         response = {
                     "result": result[0],
                     "login": username,
                     "role": role,
                     "name": result[1],
+                    "token": token,
                 }
+        
+        if result[0] == 0:
+            session = Session.objects.create(jti = uuid.uuid4().hex, login = username, role = role, name = result[1])
+            now = int(time.time())
+            claims = {"sub": username, "role": role, "name": result[1], "jti": session.jti, "iat": now, "exp": (now + (60 * 60 * 12))} #remove magic numbers here too
+            token = jwt.encode(claims, settings.SECRET_KEY, algorithm = "HS256")
+            response["token"] = token
+            
         return JsonResponse(response)
         
-    return error("Incorrect method, login awaits POST request"}, 405)
+    return error("Incorrect method, login awaits POST request", 405)
+
+@csrf_exempt
+def logout(request):
+    if request.method == "POST":
+        session = currentUser(request)
+        if session is not None:
+            session.delete()
+            return JsonResponse({"Result ": 1})
+        else:
+            return JsonResponse({"Result ": 0})
+    return error("Incorrect method, logout awaits POST request", 405)
+
 
 def rooms(request):
     bookableRooms = Room.objects.filter(bookable = True)
