@@ -6,8 +6,11 @@ from django.views.decorators.csrf import csrf_exempt
 from .models import Booking, Room, Slot, Session
 from .sdu_api import *
 
+import jwt
+import time
+
 def error(errorMessage, statusCode):
-    return JsonResponse({"error": errorMessage}}, status = statusCode)
+    return JsonResponse({"error": errorMessage}, status = statusCode)
 
 def readBody(request):
     if request.content_type == "application/json":
@@ -40,15 +43,27 @@ def login(request):
         password = request.POST.get("password")
         role = request.POST.get("role")
         result = TEST_API().RequestPassword((username,password,role)) #this abominocity must be fixed later, TODO: remove magic numbers and mayyyybe use ENUMs here
+        token = None
+        
         response = {
                     "result": result[0],
                     "login": username,
                     "role": role,
                     "name": result[1],
+                    "token": token,
                 }
+        
+        if result[0] == 0:
+            session = Session.objects.create(jti = uuid.uuid4().hex, login = username, role = role, name = result[1])
+            now = int(time.time())
+            claims = {"sub": username, "role": role, "name": result[1], "jti": session.jti, "iat": now, "exp": (now + (60 * 60 * 12))} #remove magic numbers here too
+            token = jwt.encode(claims, settings.SECRET_KEY, algorithm = "HS256")
+            response["token"] = token
+            
         return JsonResponse(response)
         
-    return error("Incorrect method, login awaits POST request"}, 405)
+    return error("Incorrect method, login awaits POST request", 405)
+
 
 def rooms(request):
     bookableRooms = Room.objects.filter(bookable = True)
