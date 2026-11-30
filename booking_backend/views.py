@@ -1,5 +1,7 @@
 import json
 
+from django.conf import settings
+from django.db import transaction
 from django.http import JsonResponse, QueryDict
 from django.views.decorators.csrf import csrf_exempt
 
@@ -121,7 +123,7 @@ def roomSlots(request, room_id):
     if Room.objects.filter(id = room_id, bookable = True).exists() != True:
         return error("Room not found", 404)
     
-    slots = Slot.objects.filter(room_id = room_id)
+     slots = Slot.objects.filter(room_id = room_id).select_related("room").prefetch_related("bookings")
     
     response = []
     for s in slots:
@@ -157,4 +159,38 @@ def getBookings(request):
         response.append(booking.toJSON(canSeeDetails))
 
 def createBooking(request):
-    pass #for now
+    user = currentUser(request)
+    if user is None:
+        return error("Login required", 401)
+
+    data = readBody(request)
+    roomId = data.get("roomId")
+    slotId = data.get("slotId")
+    reason = data.get("requestReason")
+    if reason is None:
+        reason = ""
+
+    if roomId in (None, ""):
+        return error("roomId is required", 400)
+    if slotId in (None, ""):
+        return error("slotId is required", 400)
+    if not isinstance(reason, str) or len(reason) > 500:
+        return error("requestReason must be text up to 500 characters", 400)
+
+    with transaction.atomic():
+        slot = Slot.objects.select_for_update().select_related("room").filter(id = slotId, room_id = int(roomId), room__bookable = True).first()
+        if slot is None:
+            return error("Room or slot not found", 404)
+        
+        bookingTaken = Booking.objects.filter(room = slot.room, slot__start = slot.start, slot__end = slot.end, status__in = Booking.ACTIVE)
+        if bookingTaken.exists():
+            return error("Sorry, that slot was just taken.", 409)
+        
+        if user.isStaff():
+            status = Booking.CONFIRMED
+        else:
+            status = Booking.PENDING
+            
+        bookingCreated = Booking.objects.create(room = slot.room, slot = slot, status = status, requestReason = reason, userLogin = user.login)
+
+    return JsonResponse(bookingCreated.toJSON(True), status = 201)

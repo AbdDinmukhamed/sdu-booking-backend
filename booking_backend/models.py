@@ -46,7 +46,12 @@ class Slot(models.Model):
         return f"{self.room.name} {self.start}"
         
     def available(self):
-        return self.room.bookable
+        if not self.room.bookable:
+            return False
+        for booking in self.bookings.all():
+            if booking.status in Booking.ACTIVE:
+                return False
+        return True
     
     def toJSON(self):
         return {
