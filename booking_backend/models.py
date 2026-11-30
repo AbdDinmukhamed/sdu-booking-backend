@@ -65,6 +65,7 @@ class Slot(models.Model):
 class Booking(models.Model):
     PENDING, CONFIRMED, REJECTED, CANCELLED = "pending", "confirmed", "rejected", "cancelled"
     STATUSES = [(PENDING, PENDING), (CONFIRMED, CONFIRMED), (REJECTED, REJECTED), (CANCELLED, CANCELLED)]
+    ACTIVE = [PENDING, CONFIRMED]
     
     room = models.ForeignKey(Room, on_delete = models.CASCADE, related_name = "bookings")
     slot = models.ForeignKey(Slot, on_delete = models.CASCADE, related_name = "bookings")
