@@ -24,7 +24,7 @@ def readBody(request):
             parsed = json.loads(body)
         except ValueError:
             return None
-        if not isinstance(data, dict):
+        if not isinstance(parsed, dict):
             return None
         
         return parsed
@@ -124,7 +124,7 @@ def roomSlots(request, room_id):
     if Room.objects.filter(id = room_id, bookable = True).exists() != True:
         return error("Room not found", 404)
     
-     slots = Slot.objects.filter(room_id = room_id).select_related("room").prefetch_related("bookings")
+    slots = Slot.objects.filter(room_id = room_id).select_related("room").prefetch_related("bookings")
     
     response = []
     for s in slots:
@@ -132,13 +132,13 @@ def roomSlots(request, room_id):
     
     return JsonResponse(response, safe = False)
 
-
+@csrf_exempt
 def bookings(request):
     if request.method == "GET":
-        getBookings(request)
+        return getBookings(request)
     
     if request.method == "POST":
-        createBooking(request)
+        return createBooking(request)
     
     return error("Incorrect method, bookings awaits GET/POST request", 405)
         
@@ -158,6 +158,8 @@ def getBookings(request):
             canSeeDetails = True
                 
         response.append(booking.toJSON(canSeeDetails))
+    
+    return JsonResponse(response, safe = False)
 
 def createBooking(request):
     user = currentUser(request)
@@ -200,7 +202,7 @@ def createBooking(request):
 @csrf_exempt
 def bookingDetail(request, booking_id):
     if request.method != "PATCH":
-        return return error("Incorrect method, bookingDetail awaits PATCH request", 405)
+        return error("Incorrect method, bookingDetail awaits PATCH request", 405)
 
     user = currentUser(request)
     if user is None:
