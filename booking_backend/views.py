@@ -11,6 +11,7 @@ from decouple import config
 
 from .models import Booking, Room, Slot, Session
 from .sdu_api import *
+from .notifications import *
 
 log = logging.getLogger(__name__)
 
@@ -202,21 +203,10 @@ def createBooking(request):
     
 
 def notify(booking):
-    key = config("RESEND_API_KEY", default="")
-    if not key:
-        return
-    
-    resend.api_key = key
-    try:
-        resend.Emails.send({
-            "from": "onboarding@resend.dev",
-            "to": ["eralp@korisites.com"],
-            "subject": f"Booking {booking.status}",
-            "text": f"Your booking of {booking.room.name} at {booking.slot.start.strftime("%Y-%m-%dT%H:%M")} - {booking.slot.end.strftime("%Y-%m-%dT%H:%M")} is now {booking.status}.",
-        })
-    except Exception:
-        log.exception("notification failed for booking %s", booking.id)
-
+    notifMaster = NotificationMaster()
+    email = EmailListener(log)
+    notifMaster.add_observer(email)
+    notifMaster.set_notifiation([booking.status,f"Your booking of {booking.room.name} at {booking.slot.start.strftime("%Y-%m-%dT%H:%M")} - {booking.slot.end.strftime("%Y-%m-%dT%H:%M")} is now {booking.status}."])
 
 @csrf_exempt
 def bookingDetail(request, booking_id):
